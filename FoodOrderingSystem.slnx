@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/services/" />
+  <Folder Name="/services/categories-service/">
+    <Project Path="services/categories-service/FoodOrdering.CategoriesService.csproj" />
+  </Folder>
+  <Folder Name="/services/dishes-service/">
+    <Project Path="services/dishes-service/FoodOrdering.DishesService.csproj" />
+  </Folder>
+  <Folder Name="/services/reviews-service/">
+    <Project Path="services/reviews-service/FoodOrdering.ReviewsService.csproj" />
+  </Folder>
+  <Folder Name="/services/users-service/">
+    <Project Path="services/users-service/FoodOrdering.UsersService.csproj" />
+  </Folder>
+</Solution>
