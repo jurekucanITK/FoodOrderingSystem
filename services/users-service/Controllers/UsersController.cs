@@ -1,3 +1,4 @@
+using FoodOrdering.UsersService.Clients;
 using FoodOrdering.UsersService.Data;
 using FoodOrdering.UsersService.Dtos;
 using FoodOrdering.UsersService.Models;
@@ -8,7 +9,7 @@ namespace FoodOrdering.UsersService.Controllers;
 
 [ApiController]
 [Route("api/users")]
-public class UsersController(UsersDbContext db) : ControllerBase
+public class UsersController(UsersDbContext db, CartClient cartClient) : ControllerBase
 {
     private const int MaxBulkSize = 50;
 
@@ -190,13 +191,22 @@ public class UsersController(UsersDbContext db) : ControllerBase
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Delete(int id)
     {
-        var deleted = await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
-        if (deleted == 0)
+        var user = await db.Users.FindAsync(id);
+        if (user is null)
         {
             return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
+
+        if (!await cartClient.ClearCartAsync(user.Id))
+        {
+            return Problem(detail: "Cart service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        db.Users.Remove(user);
+        await db.SaveChangesAsync();
 
         return NoContent();
     }
@@ -205,14 +215,23 @@ public class UsersController(UsersDbContext db) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DeleteByEmail([FromQuery] string email)
     {
         var normalizedEmail = NormalizeEmail(email);
-        var deleted = await db.Users.Where(u => u.Email == normalizedEmail).ExecuteDeleteAsync();
-        if (deleted == 0)
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
+        if (user is null)
         {
             return Problem(detail: $"User with email {normalizedEmail} not found", statusCode: StatusCodes.Status404NotFound);
         }
+
+        if (!await cartClient.ClearCartAsync(user.Id))
+        {
+            return Problem(detail: "Cart service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        db.Users.Remove(user);
+        await db.SaveChangesAsync();
 
         return NoContent();
     }
