@@ -1,21 +1,32 @@
+using FoodOrdering.CategoriesService.Data;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+builder.Services.AddDbContext<CategoriesDbContext>(options => options
+    .UseNpgsql(
+        builder.Configuration.GetConnectionString("CategoriesDb"),
+        npgsql => npgsql.EnableRetryOnFailure())
+    .UseSeeding((context, _) => SeedData.Seed(context))
+    .UseAsyncSeeding((context, _, cancellationToken) => SeedData.SeedAsync(context, cancellationToken)));
 
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+using (var scope = app.Services.CreateScope())
 {
-    app.MapOpenApi();
+    var db = scope.ServiceProvider.GetRequiredService<CategoriesDbContext>();
+    db.Database.Migrate();
 }
 
-app.UseAuthorization();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
 
+app.MapOpenApi();
+app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "CategoriesService v1"));
 app.MapControllers();
 
 app.Run();
