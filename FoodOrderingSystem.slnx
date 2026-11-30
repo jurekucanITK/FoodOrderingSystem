@@ -6,6 +6,9 @@
   <Folder Name="/services/dishes-service/">
     <Project Path="services/dishes-service/FoodOrdering.DishesService.csproj" />
   </Folder>
+  <Folder Name="/services/orders-service/">
+    <Project Path="services/orders-service/FoodOrdering.OrdersService.csproj" />
+  </Folder>
   <Folder Name="/services/reviews-service/">
     <Project Path="services/reviews-service/FoodOrdering.ReviewsService.csproj" />
   </Folder>
