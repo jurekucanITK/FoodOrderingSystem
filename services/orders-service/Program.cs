@@ -1,6 +1,15 @@
 using FoodOrdering.OrdersService.Clients;
+using FoodOrdering.OrdersService.Data;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<OrdersDbContext>(options => options
+    .UseNpgsql(
+        builder.Configuration.GetConnectionString("OrdersDb"),
+        npgsql => npgsql.EnableRetryOnFailure())
+    .UseSeeding((context, _) => SeedData.Seed(context))
+    .UseAsyncSeeding((context, _, cancellationToken) => SeedData.SeedAsync(context, cancellationToken)));
 
 builder.Services.AddHttpClient<UsersClient>(client =>
 {
@@ -19,6 +28,12 @@ builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
+    db.Database.Migrate();
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
