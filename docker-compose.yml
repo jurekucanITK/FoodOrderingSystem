@@ -1,0 +1,57 @@
+services:
+  cart-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cart
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5439:5432"
+    volumes:
+      - cart-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "cart"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cart-service:
+    build: ./services/cart-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@cart-db:5432/cart
+      USERS_SERVICE_URL: ${USERS_SERVICE_URL:-http://host.docker.internal:5101}
+      DISHES_SERVICE_URL: ${DISHES_SERVICE_URL:-http://host.docker.internal:5201}
+    ports:
+      - "5401:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      cart-db:
+        condition: service_healthy
+
+  gateway:
+    build: ./gateway
+    environment:
+      CART_SERVICE_URL: http://cart-service:8080
+      USERS_SERVICE_URL: ${USERS_SERVICE_URL:-http://host.docker.internal:5101}
+      REVIEWS_SERVICE_URL: ${REVIEWS_SERVICE_URL:-http://host.docker.internal:5102}
+      DISHES_SERVICE_URL: ${DISHES_SERVICE_URL:-http://host.docker.internal:5201}
+      CATEGORIES_SERVICE_URL: ${CATEGORIES_SERVICE_URL:-http://host.docker.internal:5202}
+    ports:
+      - "5000:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - cart-service
+
+  frontend:
+    build: ./frontend
+    environment:
+      GATEWAY_SERVICE_URL: http://gateway:8080
+    ports:
+      - "5001:8080"
+    depends_on:
+      - gateway
+
+volumes:
+  cart-data:
