@@ -1,3 +1,4 @@
+using FoodOrdering.ReviewsService.Clients;
 using FoodOrdering.ReviewsService.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,6 +10,12 @@ builder.Services.AddDbContext<ReviewsDbContext>(options => options
         npgsql => npgsql.EnableRetryOnFailure())
     .UseSeeding((context, _) => SeedData.Seed(context))
     .UseAsyncSeeding((context, _, cancellationToken) => SeedData.SeedAsync(context, cancellationToken)));
+
+builder.Services.AddHttpClient<DishesClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["DISHES_SERVICE_URL"]!);
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();

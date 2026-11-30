@@ -1,3 +1,4 @@
+using FoodOrdering.ReviewsService.Clients;
 using FoodOrdering.ReviewsService.Data;
 using FoodOrdering.ReviewsService.Dtos;
 using FoodOrdering.ReviewsService.Models;
@@ -9,7 +10,7 @@ namespace FoodOrdering.ReviewsService.Controllers;
 
 [ApiController]
 [Route("api/reviews")]
-public class ReviewsController(ReviewsDbContext db) : ControllerBase
+public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) : ControllerBase
 {
     [HttpGet("{id:int}")]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
@@ -73,11 +74,23 @@ public class ReviewsController(ReviewsDbContext db) : ControllerBase
     [ProducesResponseType<ReviewDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<ReviewDto>> Create(CreateReviewDto dto)
     {
         if (await db.Reviews.AnyAsync(r => r.UserId == dto.UserId && r.DishId == dto.DishId))
         {
             return DuplicateReview(dto.UserId, dto.DishId);
+        }
+
+        var dishExists = await dishesClient.DishExistsAsync(dto.DishId);
+        if (dishExists is null)
+        {
+            return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+
+        if (dishExists == false)
+        {
+            return Problem(detail: $"Dish {dto.DishId} does not exist", statusCode: StatusCodes.Status400BadRequest);
         }
 
         var review = new Review
