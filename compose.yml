@@ -1,0 +1,231 @@
+services:
+  users-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: users
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5433:5432"
+    volumes:
+      - users-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "users"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  reviews-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: reviews
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5434:5432"
+    volumes:
+      - reviews-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "reviews"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  dishes-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: dishes
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5435:5432"
+    volumes:
+      - dishes-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "dishes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  categories-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: categories
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5436:5432"
+    volumes:
+      - categories-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "categories"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  orders-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5437:5432"
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "orders"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  delivery-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: delivery
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5438:5432"
+    volumes:
+      - delivery-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "delivery"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  cart-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cart
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5439:5432"
+    volumes:
+      - cart-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "cart"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  users-service:
+    build: ./services/users-service
+    environment:
+      ConnectionStrings__UsersDb: Host=users-db;Port=5432;Database=users;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      CART_SERVICE_URL: http://cart-service:8080
+    ports:
+      - "5101:8080"
+    depends_on:
+      users-db:
+        condition: service_healthy
+
+  reviews-service:
+    build: ./services/reviews-service
+    environment:
+      ConnectionStrings__ReviewsDb: Host=reviews-db;Port=5432;Database=reviews;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      DISHES_SERVICE_URL: http://dishes-service:8080
+    ports:
+      - "5102:8080"
+    depends_on:
+      reviews-db:
+        condition: service_healthy
+
+  dishes-service:
+    build: ./services/dishes-service
+    environment:
+      ConnectionStrings__DishesDb: Host=dishes-db;Port=5432;Database=dishes;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      CATEGORIES_SERVICE_URL: http://categories-service:8080
+      REVIEWS_SERVICE_URL: http://reviews-service:8080
+    ports:
+      - "5201:8080"
+    depends_on:
+      dishes-db:
+        condition: service_healthy
+
+  categories-service:
+    build: ./services/categories-service
+    environment:
+      ConnectionStrings__CategoriesDb: Host=categories-db;Port=5432;Database=categories;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5202:8080"
+    depends_on:
+      categories-db:
+        condition: service_healthy
+
+  orders-service:
+    build: ./services/orders-service
+    environment:
+      ConnectionStrings__OrdersDb: Host=orders-db;Port=5432;Database=orders;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      USERS_SERVICE_URL: http://users-service:8080
+      DISHES_SERVICE_URL: http://dishes-service:8080
+    ports:
+      - "5301:8080"
+    depends_on:
+      orders-db:
+        condition: service_healthy
+
+  delivery-service:
+    build: ./services/delivery-service
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@delivery-db:5432/delivery?sslmode=disable
+      ORDERS_SERVICE_URL: http://orders-service:8080
+      USERS_SERVICE_URL: http://users-service:8080
+    ports:
+      - "5302:8080"
+    depends_on:
+      delivery-db:
+        condition: service_healthy
+
+  cart-service:
+    build: ./services/cart-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@cart-db:5432/cart
+      USERS_SERVICE_URL: http://users-service:8080
+      DISHES_SERVICE_URL: http://dishes-service:8080
+    ports:
+      - "5401:8080"
+    depends_on:
+      cart-db:
+        condition: service_healthy
+
+  gateway:
+    build: ./gateway
+    environment:
+      USERS_SERVICE_URL: http://users-service:8080
+      REVIEWS_SERVICE_URL: http://reviews-service:8080
+      DISHES_SERVICE_URL: http://dishes-service:8080
+      CATEGORIES_SERVICE_URL: http://categories-service:8080
+      ORDERS_SERVICE_URL: http://orders-service:8080
+      DELIVERY_SERVICE_URL: http://delivery-service:8080
+      CART_SERVICE_URL: http://cart-service:8080
+    ports:
+      - "5000:8080"
+    depends_on:
+      - users-service
+      - reviews-service
+      - dishes-service
+      - categories-service
+      - orders-service
+      - delivery-service
+      - cart-service
+
+  frontend:
+    build: ./frontend
+    environment:
+      GATEWAY_SERVICE_URL: http://gateway:8080
+    ports:
+      - "5001:8080"
+    depends_on:
+      - gateway
+
+volumes:
+  users-data:
+  reviews-data:
+  dishes-data:
+  categories-data:
+  orders-data:
+  delivery-data:
+  cart-data:
