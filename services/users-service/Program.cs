@@ -11,6 +11,7 @@ builder.Services.AddDbContext<UsersDbContext>(options => options
     .UseAsyncSeeding((context, _, cancellationToken) => SeedData.SeedAsync(context, cancellationToken)));
 
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -21,7 +22,11 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
 }
 
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
 app.MapOpenApi();
+app.UseSwaggerUI(o => o.SwaggerEndpoint("/openapi/v1.json", "UsersService v1"));
 app.MapControllers();
 
 app.Run();

@@ -1,0 +1,225 @@
+using FoodOrdering.UsersService.Data;
+using FoodOrdering.UsersService.Dtos;
+using FoodOrdering.UsersService.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace FoodOrdering.UsersService.Controllers;
+
+[ApiController]
+[Route("api/users")]
+public class UsersController(UsersDbContext db) : ControllerBase
+{
+    private const int MaxBulkSize = 50;
+
+    [HttpGet]
+    [ProducesResponseType<List<UserDto>>(StatusCodes.Status200OK)]
+    public async Task<List<UserDto>> GetAll()
+    {
+        return await db.Users
+            .AsNoTracking()
+            .OrderBy(u => u.Id)
+            .Select(u => ToDto(u))
+            .ToListAsync();
+    }
+
+    [HttpGet("{id:int}")]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserDto>> GetById(int id)
+    {
+        var user = await db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => ToDto(u))
+            .FirstOrDefaultAsync();
+
+        if (user is null)
+        {
+            return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        return user;
+    }
+
+    [HttpGet("by-email")]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserDto>> GetByEmail([FromQuery] string email)
+    {
+        var normalizedEmail = NormalizeEmail(email);
+        var user = await db.Users
+            .AsNoTracking()
+            .Where(u => u.Email == normalizedEmail)
+            .Select(u => ToDto(u))
+            .FirstOrDefaultAsync();
+
+        if (user is null)
+        {
+            return Problem(detail: $"User with email {normalizedEmail} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        return user;
+    }
+
+    [HttpPost]
+    [ProducesResponseType<UserDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<UserDto>> Create(CreateUserDto dto)
+    {
+        var email = NormalizeEmail(dto.Email);
+        if (await db.Users.AnyAsync(u => u.Email == email))
+        {
+            return Problem(detail: $"Email {email} is already in use", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var user = new User
+        {
+            FirstName = dto.FirstName,
+            LastName = dto.LastName,
+            Email = email,
+            PhoneNumber = dto.PhoneNumber,
+            Address = dto.Address,
+            City = dto.City,
+            PostalCode = dto.PostalCode
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        return CreatedAtAction(nameof(GetById), new { id = user.Id }, ToDto(user));
+    }
+
+    [HttpPost("bulk")]
+    [ProducesResponseType<List<UserDto>>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<List<UserDto>>> CreateBulk(List<CreateUserDto> dtos)
+    {
+        if (dtos.Count == 0 || dtos.Count > MaxBulkSize)
+        {
+            return Problem(detail: $"Request must contain between 1 and {MaxBulkSize} users", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var emails = dtos.Select(d => NormalizeEmail(d.Email)).ToList();
+
+        var duplicateInRequest = emails.GroupBy(e => e).FirstOrDefault(g => g.Count() > 1);
+        if (duplicateInRequest is not null)
+        {
+            return Problem(detail: $"Email {duplicateInRequest.Key} appears more than once in the request", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var existingEmails = await db.Users
+            .Where(u => emails.Contains(u.Email))
+            .Select(u => u.Email)
+            .ToListAsync();
+        if (existingEmails.Count > 0)
+        {
+            return Problem(detail: $"Emails already in use: {string.Join(", ", existingEmails)}", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var users = dtos.Select(d => new User
+        {
+            FirstName = d.FirstName,
+            LastName = d.LastName,
+            Email = NormalizeEmail(d.Email),
+            PhoneNumber = d.PhoneNumber,
+            Address = d.Address,
+            City = d.City,
+            PostalCode = d.PostalCode
+        }).ToList();
+
+        db.Users.AddRange(users);
+        await db.SaveChangesAsync();
+
+        return StatusCode(StatusCodes.Status201Created, users.Select(ToDto).ToList());
+    }
+
+    [HttpPut("{id:int}")]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<UserDto>> Update(int id, UpdateUserDto dto)
+    {
+        var user = await db.Users.FindAsync(id);
+        if (user is null)
+        {
+            return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var email = NormalizeEmail(dto.Email);
+        if (await db.Users.AnyAsync(u => u.Email == email && u.Id != id))
+        {
+            return Problem(detail: $"Email {email} is already in use", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        user.FirstName = dto.FirstName;
+        user.LastName = dto.LastName;
+        user.Email = email;
+        user.PhoneNumber = dto.PhoneNumber;
+        user.Address = dto.Address;
+        user.City = dto.City;
+        user.PostalCode = dto.PostalCode;
+        await db.SaveChangesAsync();
+
+        return ToDto(user);
+    }
+
+    [HttpPut("{id:int}/address")]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserDto>> UpdateAddress(int id, UpdateAddressDto dto)
+    {
+        var user = await db.Users.FindAsync(id);
+        if (user is null)
+        {
+            return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        user.Address = dto.Address;
+        user.City = dto.City;
+        user.PostalCode = dto.PostalCode;
+        await db.SaveChangesAsync();
+
+        return ToDto(user);
+    }
+
+    [HttpDelete("{id:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var deleted = await db.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
+        if (deleted == 0)
+        {
+            return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        return NoContent();
+    }
+
+    [HttpDelete("by-email")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeleteByEmail([FromQuery] string email)
+    {
+        var normalizedEmail = NormalizeEmail(email);
+        var deleted = await db.Users.Where(u => u.Email == normalizedEmail).ExecuteDeleteAsync();
+        if (deleted == 0)
+        {
+            return Problem(detail: $"User with email {normalizedEmail} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        return NoContent();
+    }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    private static UserDto ToDto(User u) => new(
+        u.Id, u.FirstName, u.LastName, u.Email, u.PhoneNumber,
+        u.Address, u.City, u.PostalCode, u.CreatedAt);
+}
