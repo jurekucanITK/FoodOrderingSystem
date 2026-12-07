@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using FoodOrdering.UsersService.Clients;
 using FoodOrdering.UsersService.Data;
 using FoodOrdering.UsersService.Dtos;
 using FoodOrdering.UsersService.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FoodOrdering.UsersService.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/users")]
 public class UsersController(UsersDbContext db, CartClient cartClient) : ControllerBase
 {
@@ -68,6 +71,7 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
     }
 
     [HttpPost]
+    [AllowAnonymous]
     [ProducesResponseType<UserDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -150,10 +154,16 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
     [HttpPut("{id:int}")]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<UserDto>> Update(int id, UpdateUserDto dto)
     {
+        if (id != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
         var user = await db.Users.FindAsync(id);
         if (user is null)
         {
@@ -181,9 +191,15 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
     [HttpPut("{id:int}/address")]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<UserDto>> UpdateAddress(int id, UpdateAddressDto dto)
     {
+        if (id != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
         var user = await db.Users.FindAsync(id);
         if (user is null)
         {
@@ -200,17 +216,23 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
 
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Delete(int id)
     {
+        if (id != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
         var user = await db.Users.FindAsync(id);
         if (user is null)
         {
             return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (!await cartClient.ClearCartAsync(user.Id))
+        if (!await cartClient.ClearCartAsync(user.Id, Request.Headers.Authorization.ToString()))
         {
             return Problem(detail: "Cart service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
@@ -224,6 +246,7 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
     [HttpDelete("by-email")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> DeleteByEmail([FromQuery] string email)
@@ -235,7 +258,12 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
             return Problem(detail: $"User with email {normalizedEmail} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (!await cartClient.ClearCartAsync(user.Id))
+        if (user.Id != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        if (!await cartClient.ClearCartAsync(user.Id, Request.Headers.Authorization.ToString()))
         {
             return Problem(detail: "Cart service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
@@ -245,6 +273,8 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
 
         return NoContent();
     }
+
+    private int CurrentUserId() => int.Parse(User.FindFirstValue("sub")!);
 
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 
