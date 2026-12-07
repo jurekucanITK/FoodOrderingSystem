@@ -4,11 +4,13 @@ namespace FoodOrdering.ReviewsService.Clients;
 
 public class DishesClient(HttpClient http)
 {
-    public async Task<bool?> DishExistsAsync(int dishId)
+    public async Task<bool?> DishExistsAsync(int dishId, string authorization)
     {
         try
         {
-            var response = await http.GetAsync($"api/dishes/{dishId}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/dishes/{dishId}");
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+            var response = await http.SendAsync(request);
 
             if (response.IsSuccessStatusCode)
             {

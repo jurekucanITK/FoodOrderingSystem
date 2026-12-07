@@ -14,6 +14,8 @@ public class User
 
     [MaxLength(200)]
     public string Email { get; set; } = "";
+    
+    public string PasswordHash { get; set; } = "";
 
     [MaxLength(20)]
     public string PhoneNumber { get; set; } = "";

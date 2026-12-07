@@ -116,6 +116,8 @@ services:
     environment:
       ConnectionStrings__UsersDb: Host=users-db;Port=5432;Database=users;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       CART_SERVICE_URL: http://cart-service:8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      JWT_EXPIRES_MINUTES: ${JWT_EXPIRES_MINUTES:-60}
     ports:
       - "5101:8080"
     depends_on:
@@ -127,6 +129,7 @@ services:
     environment:
       ConnectionStrings__ReviewsDb: Host=reviews-db;Port=5432;Database=reviews;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       DISHES_SERVICE_URL: http://dishes-service:8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
     ports:
       - "5102:8080"
     depends_on:

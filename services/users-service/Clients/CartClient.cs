@@ -4,11 +4,13 @@ namespace FoodOrdering.UsersService.Clients;
 
 public class CartClient(HttpClient http)
 {
-    public async Task<bool> ClearCartAsync(int userId)
+    public async Task<bool> ClearCartAsync(int userId, string authorization)
     {
         try
         {
-            var response = await http.DeleteAsync($"api/cart/{userId}");
+            using var request = new HttpRequestMessage(HttpMethod.Delete, $"api/cart/{userId}");
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+            var response = await http.SendAsync(request);
 
             return response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound;
         }
