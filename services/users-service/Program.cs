@@ -4,6 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+var jwtSecret = builder.Configuration["JWT_SECRET"];
+if (string.IsNullOrEmpty(jwtSecret) || jwtSecret.Length < 32)
+{
+    throw new InvalidOperationException("JWT_SECRET is not set or is shorter than 32 characters.");
+}
+
 builder.Services.AddDbContext<UsersDbContext>(options => options
     .UseNpgsql(
         builder.Configuration.GetConnectionString("UsersDb"),
