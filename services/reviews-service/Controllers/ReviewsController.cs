@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using FoodOrdering.ReviewsService.Clients;
 using FoodOrdering.ReviewsService.Data;
 using FoodOrdering.ReviewsService.Dtos;
 using FoodOrdering.ReviewsService.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -9,6 +11,7 @@ using Npgsql;
 namespace FoodOrdering.ReviewsService.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/reviews")]
 public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) : ControllerBase
 {
@@ -77,12 +80,13 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<ReviewDto>> Create(CreateReviewDto dto)
     {
-        if (await db.Reviews.AnyAsync(r => r.UserId == dto.UserId && r.DishId == dto.DishId))
+        var userId = CurrentUserId();
+        if (await db.Reviews.AnyAsync(r => r.UserId == userId && r.DishId == dto.DishId))
         {
-            return DuplicateReview(dto.UserId, dto.DishId);
+            return DuplicateReview(userId, dto.DishId);
         }
 
-        var dishExists = await dishesClient.DishExistsAsync(dto.DishId);
+        var dishExists = await dishesClient.DishExistsAsync(dto.DishId, Request.Headers.Authorization.ToString());
         if (dishExists is null)
         {
             return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -95,7 +99,7 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
 
         var review = new Review
         {
-            UserId = dto.UserId,
+            UserId = userId,
             DishId = dto.DishId,
             Rating = dto.Rating,
             Comment = dto.Comment
@@ -108,7 +112,7 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return DuplicateReview(dto.UserId, dto.DishId);
+            return DuplicateReview(userId, dto.DishId);
         }
 
         return CreatedAtAction(nameof(GetById), new { id = review.Id }, ToDto(review));
@@ -138,6 +142,7 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
     [HttpPut("{id:int}")]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReviewDto>> Update(int id, UpdateReviewDto dto)
     {
@@ -145,6 +150,11 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
         if (review is null)
         {
             return Problem(detail: $"Review {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (review.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
         review.Rating = dto.Rating;
@@ -157,6 +167,7 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
     [HttpPut("{id:int}/comment")]
     [ProducesResponseType<ReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ReviewDto>> UpdateComment(int id, UpdateCommentDto dto)
     {
@@ -164,6 +175,11 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
         if (review is null)
         {
             return Problem(detail: $"Review {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (review.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
         review.Comment = dto.Comment;
@@ -174,31 +190,45 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
 
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id)
     {
-        var deletedRows = await db.Reviews
-            .Where(r => r.Id == id)
-            .ExecuteDeleteAsync();
-
-        if (deletedRows == 0)
+        var review = await db.Reviews.FindAsync(id);
+        if (review is null)
         {
             return Problem(detail: $"Review {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
+
+        if (review.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        db.Reviews.Remove(review);
+        await db.SaveChangesAsync();
 
         return NoContent();
     }
 
     [HttpDelete("user/{userId:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> DeleteByUser(int userId)
     {
+        if (userId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
         await db.Reviews
             .Where(r => r.UserId == userId)
             .ExecuteDeleteAsync();
 
         return NoContent();
     }
+
+    private int CurrentUserId() => int.Parse(User.FindFirstValue("sub")!);
 
     private ObjectResult DuplicateReview(int userId, int dishId) =>
         Problem(detail: $"User {userId} has already reviewed dish {dishId}", statusCode: StatusCodes.Status409Conflict);
