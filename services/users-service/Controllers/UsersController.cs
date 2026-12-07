@@ -2,6 +2,7 @@ using FoodOrdering.UsersService.Clients;
 using FoodOrdering.UsersService.Data;
 using FoodOrdering.UsersService.Dtos;
 using FoodOrdering.UsersService.Models;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,8 @@ namespace FoodOrdering.UsersService.Controllers;
 public class UsersController(UsersDbContext db, CartClient cartClient) : ControllerBase
 {
     private const int MaxBulkSize = 50;
+
+    private static readonly PasswordHasher<User> PasswordHasher = new();
 
     [HttpGet]
     [ProducesResponseType<List<UserDto>>(StatusCodes.Status200OK)]
@@ -86,6 +89,7 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
             City = dto.City,
             PostalCode = dto.PostalCode
         };
+        user.PasswordHash = PasswordHasher.HashPassword(user, dto.Password);
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
@@ -120,16 +124,22 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
             return Problem(detail: $"Emails already in use: {string.Join(", ", existingEmails)}", statusCode: StatusCodes.Status409Conflict);
         }
 
-        var users = dtos.Select(d => new User
+        var users = new List<User>();
+        foreach (var d in dtos)
         {
-            FirstName = d.FirstName,
-            LastName = d.LastName,
-            Email = NormalizeEmail(d.Email),
-            PhoneNumber = d.PhoneNumber,
-            Address = d.Address,
-            City = d.City,
-            PostalCode = d.PostalCode
-        }).ToList();
+            var user = new User
+            {
+                FirstName = d.FirstName,
+                LastName = d.LastName,
+                Email = NormalizeEmail(d.Email),
+                PhoneNumber = d.PhoneNumber,
+                Address = d.Address,
+                City = d.City,
+                PostalCode = d.PostalCode
+            };
+            user.PasswordHash = PasswordHasher.HashPassword(user, d.Password);
+            users.Add(user);
+        }
 
         db.Users.AddRange(users);
         await db.SaveChangesAsync();

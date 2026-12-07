@@ -12,6 +12,9 @@ public record CreateUserDto
 
     [Required, MaxLength(200), EmailAddress]
     public string Email { get; init; } = "";
+    
+    [Required, MinLength(8), MaxLength(100)]
+    public string Password { get; init; } = "";
 
     [Required, MaxLength(20), Phone]
     public string PhoneNumber { get; init; } = "";
