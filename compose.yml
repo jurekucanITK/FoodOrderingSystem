@@ -142,6 +142,7 @@ services:
       ConnectionStrings__DishesDb: Host=dishes-db;Port=5432;Database=dishes;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       CATEGORIES_SERVICE_URL: http://categories-service:8080
       REVIEWS_SERVICE_URL: http://reviews-service:8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
     ports:
       - "5201:8080"
     depends_on:
@@ -152,6 +153,7 @@ services:
     build: ./services/categories-service
     environment:
       ConnectionStrings__CategoriesDb: Host=categories-db;Port=5432;Database=categories;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
     ports:
       - "5202:8080"
     depends_on:
