@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0D1321">
   <title>Na mizi | Naročanje hrane</title>
   <link rel="stylesheet" href="/static/vendor/toastify.css">
   <link rel="stylesheet" href="/static/style.css">
@@ -25,21 +26,25 @@
   <main>
     <section id="menu-page" aria-labelledby="menu-title">
       <div class="intro">
-        <h1 id="menu-title">Meni</h1>
-        <p>Izberi jedi in sestavi svojo košarico.</p>
+        <div>
+          <h1 id="menu-title">Meni</h1>
+          <p>Izberi jedi in sestavi svojo košarico.</p>
+        </div>
+        <a class="button secondary cart-link" href="#cart">Poglej košarico</a>
       </div>
       <div class="layout">
         <section aria-label="Jedi">
           <div id="categories" class="filters" aria-label="Kategorije jedi"></div>
           <div id="menu" class="menu"><p>Nalaganje menija …</p></div>
         </section>
-        <aside class="cart card" aria-labelledby="cart-title">
+        <aside id="cart" class="cart card" aria-labelledby="cart-title" tabindex="-1">
           <div class="row">
             <h2 id="cart-title">Košarica</h2>
             <span id="cart-count" class="pill" hidden></span>
           </div>
           <ul id="cart-items" class="items"></ul>
           <p id="cart-message" class="muted" aria-live="polite">Za uporabo košarice se prijavi.</p>
+          <a id="cart-login" class="button" href="#login">Prijavi se</a>
           <div id="cart-summary" hidden>
             <p id="total" class="cart-total"></p>
             <p class="muted">Oddaja naročila trenutno ni na voljo.</p>

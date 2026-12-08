@@ -40,7 +40,7 @@ function notify(text, error = true) {
     gravity: "top",
     position: "right",
     ariaLive: "polite",
-    style: { background: error ? "#873a2b" : "#1d5940" }
+    style: { background: error ? "var(--ink-black)" : "var(--blue-slate)" }
   }).showToast();
 }
 
@@ -135,7 +135,7 @@ function renderMenu() {
   for (const dish of visible) {
     const card = element("article", undefined, "card dish");
     const category = categories.find(category => category.id === dish.categoryId);
-    const actions = element("div", undefined, "row");
+    const actions = element("div", undefined, "row dish-actions");
     const add = button(dish.isAvailable ? "Dodaj" : "Ni na voljo", () => {
       if (!userId) return openLogin();
       const current = cart.find(item => item.dishId === dish.id);
@@ -146,11 +146,11 @@ function renderMenu() {
     }, "add");
     add.disabled = !dish.isAvailable || cartBusy || cartFailed;
     add.setAttribute("aria-label", dish.isAvailable ? `Dodaj ${dish.name}` : `${dish.name} ni na voljo`);
-    const info = element("div", undefined, "actions");
-    info.append(button("Ocene", () => openReviews(dish)));
-    actions.append(element("strong", money.format(dish.price)), add);
-    card.append(element("p", category?.name ?? "", "muted"), element("h3", dish.name),
-      element("p", dish.description), info, actions);
+    const controls = element("div", undefined, "actions");
+    controls.append(button("Ocene", () => openReviews(dish), "text-button"), add);
+    actions.append(element("strong", money.format(dish.price)), controls);
+    card.append(element("p", category?.name ?? "", "dish-category"), element("h3", dish.name),
+      element("p", dish.description), actions);
     menu.append(card);
   }
   if (!visible.length) menu.append(element("p", "Tu trenutno ni jedi.", "muted"));
@@ -165,6 +165,7 @@ function renderCart() {
   count.hidden = summary.hidden = cart.length === 0;
   count.textContent = cart.reduce((total, item) => total + item.quantity, 0);
   $("#clear").disabled = cartBusy;
+  $("#cart-login").hidden = Boolean(userId);
 
   if (!userId) message.textContent = "Za uporabo košarice se prijavi.";
   else if (cartFailed) message.textContent = "Košarice ni bilo mogoče naložiti.";
