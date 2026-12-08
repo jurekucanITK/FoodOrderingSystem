@@ -4,15 +4,18 @@ using FoodOrdering.DishesService.Dtos;
 using FoodOrdering.DishesService.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace FoodOrdering.DishesService.Controllers;
 
 [ApiController]
 [Route("api/dishes")]
+[Authorize]
 public class DishesController(DishesDbContext db, CategoriesClient categoriesClient, ReviewsClient reviewsClient) : ControllerBase
 {
     private const int MaxBulkSize = 50;
 
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType<List<DishDto>>(StatusCodes.Status200OK)]
     public async Task<List<DishDto>> GetAll()
@@ -24,6 +27,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
             .ToListAsync();
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     [ProducesResponseType<DishDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -43,6 +47,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
         return dish;
     }
 
+    [AllowAnonymous]
     [HttpGet("category/{categoryId:int}")]
     [ProducesResponseType<List<DishDto>>(StatusCodes.Status200OK)]
     public async Task<List<DishDto>> GetByCategory(int categoryId)
@@ -55,6 +60,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
             .ToListAsync();
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}/rating")]
     [ProducesResponseType<DishRatingDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -66,7 +72,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
             return Problem(detail: $"Dish {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var rating = await reviewsClient.GetDishRatingAsync(id);
+        var rating = await reviewsClient.GetDishRatingAsync(id, Request.Headers.Authorization.ToString());
         if (rating is null)
         {
             return Problem(detail: "Reviews service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -81,7 +87,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<DishDto>> Create(CreateDishDto dto)
     {
-        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId);
+        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId, Request.Headers.Authorization.ToString());
         if (categoryExists is null)
         {
             return Problem(detail: "Categories service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -119,7 +125,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
         // Vsako kategorijo preverimo samo enkrat, tudi če jo uporablja več jedi.
         foreach (var categoryId in dtos.Select(d => d.CategoryId).Distinct())
         {
-            var categoryExists = await categoriesClient.CategoryExistsAsync(categoryId);
+            var categoryExists = await categoriesClient.CategoryExistsAsync(categoryId, Request.Headers.Authorization.ToString());
             if (categoryExists is null)
             {
                 return Problem(detail: "Categories service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -158,7 +164,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
             return Problem(detail: $"Dish {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId);
+        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId, Request.Headers.Authorization.ToString());
         if (categoryExists is null)
         {
             return Problem(detail: "Categories service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);

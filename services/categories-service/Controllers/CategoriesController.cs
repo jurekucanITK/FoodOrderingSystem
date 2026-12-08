@@ -3,15 +3,18 @@ using FoodOrdering.CategoriesService.Dtos;
 using FoodOrdering.CategoriesService.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Authorization;
 
 namespace FoodOrdering.CategoriesService.Controllers;
 
 [ApiController]
 [Route("api/categories")]
+[Authorize]
 public class CategoriesController(CategoriesDbContext db) : ControllerBase
 {
     private const int MaxBulkSize = 50;
 
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType<List<CategoryDto>>(StatusCodes.Status200OK)]
     public async Task<List<CategoryDto>> GetAll()
@@ -23,6 +26,7 @@ public class CategoriesController(CategoriesDbContext db) : ControllerBase
             .ToListAsync();
     }
 
+    [AllowAnonymous]
     [HttpGet("{id:int}")]
     [ProducesResponseType<CategoryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
