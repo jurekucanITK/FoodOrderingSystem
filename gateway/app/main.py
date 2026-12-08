@@ -4,9 +4,14 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
+from .auth import Credentials, get_current_user_id
+
 
 service_urls = {
     "users": os.getenv("USERS_SERVICE_URL", "http://localhost:5101"),
+    "auth": os.getenv("USERS_SERVICE_URL", "http://localhost:5101"),
+    "orders": os.getenv("ORDERS_SERVICE_URL", "http://localhost:5301"),
+    "deliveries": os.getenv("DELIVERY_SERVICE_URL", "http://localhost:5302"),
     "reviews": os.getenv("REVIEWS_SERVICE_URL", "http://localhost:5102"),
     "dishes": os.getenv("DISHES_SERVICE_URL", "http://localhost:5201"),
     "categories": os.getenv("CATEGORIES_SERVICE_URL", "http://localhost:5202"),
@@ -31,14 +36,28 @@ async def read_body(request: Request) -> bytes:
 def proxy_request(
     resource: str,
     request: Request,
+    credentials: Credentials,
     body: bytes = Depends(read_body),
 ) -> Response:
     service_url = service_urls.get(resource)
     if service_url is None:
         raise HTTPException(404, f"Unknown API resource: {resource}")
 
+    public = (
+        (request.method == "POST" and request.url.path in ("/api/auth/login", "/api/users"))
+        or (request.method == "GET" and resource in ("dishes", "categories"))
+    )
+    if not public:
+        get_current_user_id(credentials)
+
+    # Ti storitvi Ĺˇe ne preverjata lastniĹˇtva pri zapisih.
+    if resource in ("orders", "deliveries") and request.method != "GET":
+        raise HTTPException(405, "This operation is not available", headers={"Allow": "GET"})
+
     raw_path = request.scope["raw_path"].decode("ascii")
     headers = {}
+    if "authorization" in request.headers:
+        headers["authorization"] = request.headers["authorization"]
     if "content-type" in request.headers:
         headers["content-type"] = request.headers["content-type"]
 
@@ -63,9 +82,9 @@ def proxy_request(
 
 
 def proxy_nested_request(
-    resource: str, path: str, request: Request, body: bytes = Depends(read_body)
+    resource: str, path: str, request: Request, credentials: Credentials, body: bytes = Depends(read_body)
 ) -> Response:
-    return proxy_request(resource, request, body)
+    return proxy_request(resource, request, credentials, body)
 
 
 for method in ("GET", "POST", "PUT", "DELETE"):

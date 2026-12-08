@@ -14,6 +14,8 @@ gateway_url = os.getenv("GATEWAY_SERVICE_URL", "http://localhost:5000").rstrip("
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if len(os.getenv("JWT_SECRET", "")) < 32:
+        raise RuntimeError("JWT_SECRET is not set or is shorter than 32 characters.")
     with httpx.Client(timeout=12) as client:
         app.state.http = client
         yield
@@ -35,6 +37,8 @@ async def read_body(request: Request) -> bytes:
 def forward_to_gateway(path: str, request: Request, body: bytes = Depends(read_body)) -> Response:
     raw_path = request.scope["raw_path"].decode("ascii")
     headers = {}
+    if "authorization" in request.headers:
+        headers["authorization"] = request.headers["authorization"]
     if "content-type" in request.headers:
         headers["content-type"] = request.headers["content-type"]
 
@@ -52,6 +56,9 @@ def forward_to_gateway(path: str, request: Request, body: bytes = Depends(read_b
     response_headers = {}
     if "content-type" in upstream.headers:
         response_headers["content-type"] = upstream.headers["content-type"]
+
+    if "allow" in upstream.headers:
+        response_headers["allow"] = upstream.headers["allow"]
 
     return Response(upstream.content, status_code=upstream.status_code, headers=response_headers)
 

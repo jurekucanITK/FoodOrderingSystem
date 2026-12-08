@@ -12,6 +12,8 @@ class CartSchema(BaseModel):
 
 
 class CartItemInput(CartSchema):
+    model_config = ConfigDict(extra="forbid")
+
     dish_id: PositiveInt
     quantity: PositiveInt
 

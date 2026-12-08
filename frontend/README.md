@@ -1,7 +1,8 @@
 # Frontend
 
-Shows the menu and lets the selected user manage their cart through the gateway.
-Run `docker compose up --build frontend` and open `http://localhost:5001`.
+Shows the menu, category filters, reviews, signed-in customer's cart, profile, order history and delivery status. Checkout needs the orders service to accept the JWT-based contract.
 
-- `GET /` serves the menu and cart.
-- `/api/*` forwards requests to the gateway.
+Copy `.env.example` to `.env` and run `docker compose up --build` from the repository root. Open `http://localhost:5001`.
+
+- `GET /` and the static assets are public.
+- `/api/*` forwards requests and Authorization to the gateway. Login, registration and menu reads are public.

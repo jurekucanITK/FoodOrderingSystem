@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from .auth import get_current_user_id
 from .database import Base, engine, get_db
 from .models import CartItem
 from .schemas import CartItemInput, CartItemOutput, CartItemQuantity, ErrorDetail
@@ -32,12 +33,16 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Cart Service",
     lifespan=lifespan,
-    responses={400: {"model": ErrorDetail, "description": "Invalid request"}},
+    responses={
+        400: {"model": ErrorDetail, "description": "Invalid request"},
+        401: {"model": ErrorDetail, "description": "Missing, invalid or expired token"},
+    },
 )
 
 UserId = Annotated[int, Path(alias="userId", gt=0, le=2147483647)]
 ItemId = Annotated[int, Path(alias="itemId", gt=0, le=2147483647)]
 Database = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[int, Depends(get_current_user_id)]
 
 
 @app.exception_handler(RequestValidationError)
@@ -53,17 +58,28 @@ def get_cart_item(db: Session, user_id: int, item_id: int) -> CartItem:
 
 
 def lock_cart(db: Session, user_id: int):
-    # Zaklep uporabnika prepreči preplet dveh zapisov v isto košarico.
+    # Zaklep uporabnika prepreÄŤi preplet dveh zapisov v isto koĹˇarico.
     db.execute(select(func.pg_advisory_xact_lock(user_id)))
 
 
-def check_cart_items(client: httpx.Client, user_id: int, items: list[CartItemInput]):
+def require_owner(user_id: UserId, current_user_id: CurrentUser) -> int:
+    if user_id != current_user_id:
+        raise HTTPException(403, "You can only modify your own data")
+    return current_user_id
+
+
+CartOwner = Annotated[int, Depends(require_owner)]
+
+
+def check_cart_items(request: Request, user_id: int, items: list[CartItemInput]):
+    client = request.app.state.http
+    headers = {"Authorization": request.headers["authorization"]}
     dish_ids = {item.dish_id for item in items}
     if len(dish_ids) != len(items):
         raise HTTPException(400, "A dish can appear only once in the cart")
 
     try:
-        user = client.get(f"{users_url}/api/users/{user_id}")
+        user = client.get(f"{users_url}/api/users/{user_id}", headers=headers)
         if user.status_code == 404:
             raise HTTPException(404, f"User {user_id} not found")
         user.raise_for_status()
@@ -72,7 +88,7 @@ def check_cart_items(client: httpx.Client, user_id: int, items: list[CartItemInp
 
     for dish_id in sorted(dish_ids):
         try:
-            dish = client.get(f"{dishes_url}/api/dishes/{dish_id}")
+            dish = client.get(f"{dishes_url}/api/dishes/{dish_id}", headers=headers)
             if dish.status_code == 404:
                 raise HTTPException(404, f"Dish {dish_id} not found")
             dish.raise_for_status()
@@ -102,32 +118,41 @@ def add_cart_items(db: Session, user_id: int, items: list[CartItemInput]) -> lis
     db.commit()
     return result
 
-@app.get("/api/cart/{userId}", response_model=list[CartItemOutput])
+@app.get(
+    "/api/cart/{userId}",
+    response_model=list[CartItemOutput],
+    dependencies=[Depends(get_current_user_id)],
+)
 def get_cart(user_id: UserId, db: Database):
     return db.scalars(select(CartItem).where(CartItem.user_id == user_id).order_by(CartItem.id)).all()
 
 
-@app.get("/api/cart/{userId}/items/{itemId}", response_model=CartItemOutput, responses={404: {"model": ErrorDetail}})
+@app.get(
+    "/api/cart/{userId}/items/{itemId}",
+    response_model=CartItemOutput,
+    dependencies=[Depends(get_current_user_id)],
+    responses={404: {"model": ErrorDetail}},
+)
 def get_item(user_id: UserId, item_id: ItemId, db: Database):
     return get_cart_item(db, user_id, item_id)
 
 
-@app.post("/api/cart/{userId}/items", response_model=CartItemOutput, status_code=201, responses={404: {"model": ErrorDetail}, 409: {"model": ErrorDetail}, 503: {"model": ErrorDetail}})
-def add_item(user_id: UserId, item: CartItemInput, request: Request, db: Database):
-    check_cart_items(request.app.state.http, user_id, [item])
+@app.post("/api/cart/{userId}/items", response_model=CartItemOutput, status_code=201, responses={403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}, 409: {"model": ErrorDetail}, 503: {"model": ErrorDetail}})
+def add_item(user_id: CartOwner, item: CartItemInput, request: Request, db: Database):
+    check_cart_items(request, user_id, [item])
     return add_cart_items(db, user_id, [item])[0]
 
 
-@app.post("/api/cart/{userId}/items/bulk", response_model=list[CartItemOutput], status_code=201, responses={404: {"model": ErrorDetail}, 409: {"model": ErrorDetail}, 503: {"model": ErrorDetail}})
-def add_items(user_id: UserId, items: list[CartItemInput], request: Request, db: Database):
+@app.post("/api/cart/{userId}/items/bulk", response_model=list[CartItemOutput], status_code=201, responses={403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}, 409: {"model": ErrorDetail}, 503: {"model": ErrorDetail}})
+def add_items(user_id: CartOwner, items: list[CartItemInput], request: Request, db: Database):
     if not items:
         raise HTTPException(400, "Provide at least one cart item")
-    check_cart_items(request.app.state.http, user_id, items)
+    check_cart_items(request, user_id, items)
     return add_cart_items(db, user_id, items)
 
 
-@app.put("/api/cart/{userId}/items/{itemId}", response_model=CartItemOutput, responses={404: {"model": ErrorDetail}})
-def update_quantity(user_id: UserId, item_id: ItemId, change: CartItemQuantity, db: Database):
+@app.put("/api/cart/{userId}/items/{itemId}", response_model=CartItemOutput, responses={403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}})
+def update_quantity(user_id: CartOwner, item_id: ItemId, change: CartItemQuantity, db: Database):
     lock_cart(db, user_id)
     item = get_cart_item(db, user_id, item_id)
     item.quantity = change.quantity
@@ -136,9 +161,9 @@ def update_quantity(user_id: UserId, item_id: ItemId, change: CartItemQuantity, 
     return result
 
 
-@app.put("/api/cart/{userId}", response_model=list[CartItemOutput], responses={404: {"model": ErrorDetail}, 503: {"model": ErrorDetail}})
-def replace_cart(user_id: UserId, items: list[CartItemInput], request: Request, db: Database):
-    check_cart_items(request.app.state.http, user_id, items)
+@app.put("/api/cart/{userId}", response_model=list[CartItemOutput], responses={403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}, 503: {"model": ErrorDetail}})
+def replace_cart(user_id: CartOwner, items: list[CartItemInput], request: Request, db: Database):
+    check_cart_items(request, user_id, items)
     lock_cart(db, user_id)
     existing = {
         row.dish_id: row
@@ -163,23 +188,23 @@ def replace_cart(user_id: UserId, items: list[CartItemInput], request: Request, 
     return result
 
 
-@app.delete("/api/cart/{userId}/items/{itemId}", status_code=204, responses={404: {"model": ErrorDetail}})
-def delete_item(user_id: UserId, item_id: ItemId, db: Database) -> Response:
+@app.delete("/api/cart/{userId}/items/{itemId}", status_code=204, responses={403: {"model": ErrorDetail}, 404: {"model": ErrorDetail}})
+def delete_item(user_id: CartOwner, item_id: ItemId, db: Database) -> Response:
     lock_cart(db, user_id)
     db.delete(get_cart_item(db, user_id, item_id))
     db.commit()
     return Response(status_code=204)
 
 
-@app.delete("/api/cart/{userId}", status_code=204)
-def clear_cart(user_id: UserId, db: Database) -> Response:
+@app.delete("/api/cart/{userId}", status_code=204, responses={403: {"model": ErrorDetail}})
+def clear_cart(user_id: CartOwner, db: Database) -> Response:
     lock_cart(db, user_id)
     db.execute(delete(CartItem).where(CartItem.user_id == user_id))
     db.commit()
     return Response(status_code=204)
 
 
-# FastAPI privzeto doda 422. Naš handler za validacijo vrne 400.
+# FastAPI privzeto doda 422. NaĹˇ handler za validacijo vrne 400.
 for path in app.openapi()["paths"].values():
     for operation in path.values():
         operation["responses"].pop("422", None)
