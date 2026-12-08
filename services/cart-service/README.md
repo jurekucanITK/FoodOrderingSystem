@@ -1,8 +1,8 @@
 # Cart Service
 
-Stores each user's cart in PostgreSQL. Adding or replacing items checks that the user exists and that every dish is available.
+Stores each user's cart in PostgreSQL. Adding or replacing items checks that the user exists and that every dish is available. All routes require a bearer token. Only the owner may change their cart.
 
-Run `docker compose up --build cart-service` from the repository root and open `http://localhost:5401/docs`. Start the users and dishes services separately on ports 5101 and 5201, or set `USERS_SERVICE_URL` and `DISHES_SERVICE_URL` to addresses reachable from the containers.
+Copy `.env.example` to `.env` and run `docker compose up --build` from the repository root. Obtain a token with `POST /api/auth/login` and use **Authorize** at `http://localhost:5401/docs`.
 
 - `GET /api/cart/{userId}` lists the user's items.
 - `GET /api/cart/{userId}/items/{itemId}` returns one item.

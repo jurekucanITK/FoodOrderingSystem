@@ -99,14 +99,14 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: cart
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is not set}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
     ports:
       - "5439:5432"
     volumes:
       - cart-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "cart"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d cart"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -187,7 +187,8 @@ services:
   cart-service:
     build: ./services/cart-service
     environment:
-      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@cart-db:5432/cart
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?POSTGRES_USER is not set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}@cart-db:5432/cart
       USERS_SERVICE_URL: http://users-service:8080
       DISHES_SERVICE_URL: http://dishes-service:8080
     ports:
@@ -199,6 +200,7 @@ services:
   gateway:
     build: ./gateway
     environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
       USERS_SERVICE_URL: http://users-service:8080
       REVIEWS_SERVICE_URL: http://reviews-service:8080
       DISHES_SERVICE_URL: http://dishes-service:8080
@@ -220,6 +222,7 @@ services:
   frontend:
     build: ./frontend
     environment:
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
       GATEWAY_SERVICE_URL: http://gateway:8080
     ports:
       - "5001:8080"
