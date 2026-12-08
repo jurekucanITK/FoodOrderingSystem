@@ -72,7 +72,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
             return Problem(detail: $"Dish {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var rating = await reviewsClient.GetDishRatingAsync(id);
+        var rating = await reviewsClient.GetDishRatingAsync(id, Request.Headers.Authorization.ToString());
         if (rating is null)
         {
             return Problem(detail: "Reviews service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -87,7 +87,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<DishDto>> Create(CreateDishDto dto)
     {
-        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId);
+        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId, Request.Headers.Authorization.ToString());
         if (categoryExists is null)
         {
             return Problem(detail: "Categories service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -125,7 +125,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
         // Vsako kategorijo preverimo samo enkrat, tudi če jo uporablja več jedi.
         foreach (var categoryId in dtos.Select(d => d.CategoryId).Distinct())
         {
-            var categoryExists = await categoriesClient.CategoryExistsAsync(categoryId);
+            var categoryExists = await categoriesClient.CategoryExistsAsync(categoryId, Request.Headers.Authorization.ToString());
             if (categoryExists is null)
             {
                 return Problem(detail: "Categories service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -164,7 +164,7 @@ public class DishesController(DishesDbContext db, CategoriesClient categoriesCli
             return Problem(detail: $"Dish {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId);
+        var categoryExists = await categoriesClient.CategoryExistsAsync(dto.CategoryId, Request.Headers.Authorization.ToString());
         if (categoryExists is null)
         {
             return Problem(detail: "Categories service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
