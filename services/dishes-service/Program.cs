@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using FoodOrdering.DishesService.Logging;
+
 
 var builder = WebApplication.CreateBuilder(args);
 var jwtSecret = builder.Configuration["JWT_SECRET"];
@@ -32,6 +34,8 @@ builder.Services.AddHttpClient<ReviewsClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["REVIEWS_SERVICE_URL"]!);
     client.Timeout = TimeSpan.FromSeconds(5);
 });
+
+builder.Services.AddSingleton<LogPublisher>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
