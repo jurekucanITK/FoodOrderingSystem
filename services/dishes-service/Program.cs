@@ -118,6 +118,23 @@ using (var scope = app.Services.CreateScope())
     db.Database.Migrate();
 }
 
+app.Use(async (context, next) =>
+{
+    // correlation ID prevzamemo od klicatelja, če ga ni, smo prvi v verigi in ga ustvarimo
+    var correlationId = context.Request.Headers["X-Correlation-Id"].FirstOrDefault() ?? Guid.NewGuid().ToString();
+    context.Request.Headers["X-Correlation-Id"] = correlationId;
+    context.Response.Headers["X-Correlation-Id"] = correlationId;
+
+    await next();
+
+    var status = context.Response.StatusCode;
+    var level = status >= 500 ? "Error" : status >= 400 ? "Warn" : "Info";
+    var url = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
+    var logs = context.RequestServices.GetRequiredService<LogPublisher>();
+    await logs.PublishAsync(level, url, correlationId, $"{context.Request.Method} {context.Request.Path} responded {status}");
+});
+
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
