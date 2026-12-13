@@ -8,7 +8,8 @@
       "applicationUrl": "http://localhost:5201",
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "JWT_SECRET": "dev-only-jwt-secret-change-me-0123456789"
+        "JWT_SECRET": "dev-only-jwt-secret-change-me-0123456789",
+        "RABBITMQ_URL": "amqp://rabbit:rabbit@localhost:5672"
       }
     }
   }

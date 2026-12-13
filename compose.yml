@@ -111,6 +111,20 @@ services:
       timeout: 3s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: rabbit
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rabbit}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   users-service:
     build: ./services/users-service
     environment:
@@ -143,10 +157,13 @@ services:
       CATEGORIES_SERVICE_URL: http://categories-service:8080
       REVIEWS_SERVICE_URL: http://reviews-service:8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5201:8080"
     depends_on:
       dishes-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   categories-service:
@@ -154,10 +171,13 @@ services:
     environment:
       ConnectionStrings__CategoriesDb: Host=categories-db;Port=5432;Database=categories;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5202:8080"
     depends_on:
       categories-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   orders-service:
