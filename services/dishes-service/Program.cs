@@ -131,7 +131,7 @@ app.Use(async (context, next) =>
     var level = status >= 500 ? "Error" : status >= 400 ? "Warn" : "Info";
     var url = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
     var logs = context.RequestServices.GetRequiredService<LogPublisher>();
-    await logs.PublishAsync(level, url, correlationId, $"{context.Request.Method} {context.Request.Path} responded {status}");
+    _ = logs.PublishAsync(level, url, correlationId, $"{context.Request.Method} {context.Request.Path} responded {status}");
 });
 
 

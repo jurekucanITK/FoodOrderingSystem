@@ -22,7 +22,8 @@ public class LogPublisher(IConfiguration config)
             {
                 await ConnectAsync();
             }
-            await _channel!.BasicPublishAsync("logs", "log", body);
+            var properties = new BasicProperties { Persistent = true };
+            await _channel!.BasicPublishAsync("logs", "log", false, properties, body);
         }
         catch (Exception ex)
         {
