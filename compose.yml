@@ -37,7 +37,6 @@ services:
       POSTGRES_DB: dishes
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5435:5432"
     volumes:
@@ -54,7 +53,6 @@ services:
       POSTGRES_DB: categories
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5436:5432"
     volumes:
@@ -159,6 +157,7 @@ services:
       CATEGORIES_SERVICE_URL: http://categories-service:8080
       REVIEWS_SERVICE_URL: http://reviews-service:8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5201:8080"
     depends_on:
@@ -172,6 +171,7 @@ services:
     environment:
       ConnectionStrings__CategoriesDb: Host=categories-db;Port=5432;Database=categories;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5202:8080"
     depends_on:
