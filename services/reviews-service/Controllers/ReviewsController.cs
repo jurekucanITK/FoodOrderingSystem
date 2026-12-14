@@ -86,7 +86,7 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
             return DuplicateReview(userId, dto.DishId);
         }
 
-        var dishExists = await dishesClient.DishExistsAsync(dto.DishId, Request.Headers.Authorization.ToString());
+        var dishExists = await dishesClient.DishExistsAsync(dto.DishId, Request.Headers.Authorization.ToString(), Request.Headers["X-Correlation-Id"].ToString());
         if (dishExists is null)
         {
             return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);

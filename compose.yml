@@ -163,10 +163,13 @@ services:
       ConnectionStrings__ReviewsDb: Host=reviews-db;Port=5432;Database=reviews;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       DISHES_SERVICE_URL: http://dishes-service:8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5102:8080"
     depends_on:
       reviews-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   dishes-service:
