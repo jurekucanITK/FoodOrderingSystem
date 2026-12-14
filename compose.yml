@@ -111,6 +111,22 @@ services:
       timeout: 3s
       retries: 10
 
+  logs-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: logs
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5440:5432"
+    volumes:
+      - logs-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "logs"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   rabbitmq:
     image: rabbitmq:4-management-alpine
     environment:
@@ -217,6 +233,20 @@ services:
       cart-db:
         condition: service_healthy
 
+  logs-service:
+    build: ./services/logs-service
+    environment:
+      ConnectionStrings__LogsDb: Host=logs-db;Port=5432;Database=logs;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
+    ports:
+      - "5501:8080"
+    depends_on:
+      logs-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   gateway:
     build: ./gateway
     environment:
@@ -257,3 +287,4 @@ volumes:
   orders-data:
   delivery-data:
   cart-data:
+  logs-data:
