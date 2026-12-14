@@ -232,7 +232,7 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
             return Problem(detail: $"User {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (!await cartClient.ClearCartAsync(user.Id, Request.Headers.Authorization.ToString()))
+        if (!await cartClient.ClearCartAsync(user.Id, Request.Headers.Authorization.ToString(), Request.Headers["X-Correlation-Id"].ToString()))
         {
             return Problem(detail: "Cart service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
@@ -263,7 +263,7 @@ public class UsersController(UsersDbContext db, CartClient cartClient) : Control
             return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (!await cartClient.ClearCartAsync(user.Id, Request.Headers.Authorization.ToString()))
+        if (!await cartClient.ClearCartAsync(user.Id, Request.Headers.Authorization.ToString(), Request.Headers["X-Correlation-Id"].ToString()))
         {
             return Problem(detail: "Cart service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
