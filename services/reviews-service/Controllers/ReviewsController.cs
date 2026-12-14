@@ -60,6 +60,7 @@ public class ReviewsController(ReviewsDbContext db, DishesClient dishesClient) :
             .ToListAsync();
     }
 
+    [AllowAnonymous]
     [HttpGet("dish/{dishId:int}/average")]
     [ProducesResponseType<DishRatingDto>(StatusCodes.Status200OK)]
     public async Task<DishRatingDto> GetDishAverage(int dishId)
