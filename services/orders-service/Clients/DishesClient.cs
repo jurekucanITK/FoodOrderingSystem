@@ -8,11 +8,13 @@ public record DishLookupResult(bool ServiceAvailable, DishInfo? Dish);
 
 public class DishesClient(HttpClient http)
 {
-    public async Task<DishLookupResult> GetDishAsync(int dishId)
+    public async Task<DishLookupResult> GetDishAsync(int dishId, string authorization)
     {
         try
         {
-            var response = await http.GetAsync($"api/dishes/{dishId}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"api/dishes/{dishId}");
+            request.Headers.TryAddWithoutValidation("Authorization", authorization);
+            var response = await http.SendAsync(request);
 
             if (response.IsSuccessStatusCode)
             {
