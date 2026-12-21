@@ -1,13 +1,16 @@
+using System.Security.Claims;
 using FoodOrdering.OrdersService.Clients;
 using FoodOrdering.OrdersService.Data;
 using FoodOrdering.OrdersService.Dtos;
 using FoodOrdering.OrdersService.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace FoodOrdering.OrdersService.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/orders")]
 public class OrdersController(OrdersDbContext db, UsersClient usersClient, DishesClient dishesClient) : ControllerBase
 {
@@ -85,14 +88,17 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<OrderDto>> Create(CreateOrderDto dto)
     {
-        var userExists = await usersClient.UserExistsAsync(dto.UserId);
+        var userId = CurrentUserId();
+        var authorization = Request.Headers.Authorization.ToString();
+
+        var userExists = await usersClient.UserExistsAsync(userId, authorization);
         if (userExists is null)
         {
             return Problem(detail: "Users service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
         }
         if (userExists == false)
         {
-            return Problem(detail: $"User {dto.UserId} does not exist", statusCode: StatusCodes.Status400BadRequest);
+            return Problem(detail: $"User {userId} does not exist", statusCode: StatusCodes.Status400BadRequest);
         }
 
         // Enake jedi združimo v eno postavko, da za vsak unikatni DishId opravimo en HTTP klic.
@@ -104,7 +110,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
         var orderItems = new List<OrderItem>();
         foreach (var item in groupedItems)
         {
-            var lookup = await dishesClient.GetDishAsync(item.DishId);
+            var lookup = await dishesClient.GetDishAsync(item.DishId, authorization);
             if (!lookup.ServiceAvailable)
             {
                 return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -129,7 +135,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
 
         var order = new Order
         {
-            UserId = dto.UserId,
+            UserId = userId,
             Items = orderItems,
             TotalPrice = CalculateTotal(orderItems)
         };
@@ -143,6 +149,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
     [HttpPost("{id:int}/items")]
     [ProducesResponseType<OrderDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<OrderDto>> AddItem(int id, CreateOrderItemDto dto)
@@ -154,8 +161,12 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
         {
             return Problem(detail: $"Order {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
+        if (order.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
 
-        var lookup = await dishesClient.GetDishAsync(dto.DishId);
+        var lookup = await dishesClient.GetDishAsync(dto.DishId, Request.Headers.Authorization.ToString());
         if (!lookup.ServiceAvailable)
         {
             return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -196,6 +207,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
     [HttpPut("{id:int}/status")]
     [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<OrderDto>> UpdateStatus(int id, UpdateOrderStatusDto dto)
     {
@@ -205,6 +217,10 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
         if (order is null)
         {
             return Problem(detail: $"Order {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+        if (order.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
         order.Status = dto.Status;
@@ -216,6 +232,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
     [HttpPut("{id:int}/items/{itemId:int}")]
     [ProducesResponseType<OrderDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<OrderDto>> UpdateItemQuantity(int id, int itemId, UpdateOrderItemDto dto)
     {
@@ -225,6 +242,10 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
         if (order is null)
         {
             return Problem(detail: $"Order {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+        if (order.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
         var item = order.Items.FirstOrDefault(i => i.Id == itemId);
@@ -242,23 +263,29 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
 
     [HttpDelete("{id:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Delete(int id)
     {
-        var deletedRows = await db.Orders
-            .Where(o => o.Id == id)
-            .ExecuteDeleteAsync();
-
-        if (deletedRows == 0)
+        var order = await db.Orders.FindAsync(id);
+        if (order is null)
         {
             return Problem(detail: $"Order {id} not found", statusCode: StatusCodes.Status404NotFound);
         }
+        if (order.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        db.Orders.Remove(order);
+        await db.SaveChangesAsync();
 
         return NoContent();
     }
 
     [HttpDelete("{id:int}/items/{itemId:int}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteItem(int id, int itemId)
     {
@@ -268,6 +295,10 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
         if (order is null)
         {
             return Problem(detail: $"Order {id} not found", statusCode: StatusCodes.Status404NotFound);
+        }
+        if (order.UserId != CurrentUserId())
+        {
+            return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
         var item = order.Items.FirstOrDefault(i => i.Id == itemId);
@@ -283,6 +314,8 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
 
         return NoContent();
     }
+
+    private int CurrentUserId() => int.Parse(User.FindFirstValue("sub")!);
 
     private static decimal CalculateTotal(IEnumerable<OrderItem> items) =>
         items.Sum(i => i.PriceAtOrder * i.Quantity);
