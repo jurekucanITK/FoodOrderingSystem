@@ -90,8 +90,9 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
     {
         var userId = CurrentUserId();
         var authorization = Request.Headers.Authorization.ToString();
+        var correlationId = Request.Headers["X-Correlation-Id"].ToString();
 
-        var userExists = await usersClient.UserExistsAsync(userId, authorization);
+        var userExists = await usersClient.UserExistsAsync(userId, authorization, correlationId);
         if (userExists is null)
         {
             return Problem(detail: "Users service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -110,7 +111,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
         var orderItems = new List<OrderItem>();
         foreach (var item in groupedItems)
         {
-            var lookup = await dishesClient.GetDishAsync(item.DishId, authorization);
+            var lookup = await dishesClient.GetDishAsync(item.DishId, authorization, correlationId);
             if (!lookup.ServiceAvailable)
             {
                 return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -166,7 +167,7 @@ public class OrdersController(OrdersDbContext db, UsersClient usersClient, Dishe
             return Problem(detail: "You can only modify your own data", statusCode: StatusCodes.Status403Forbidden);
         }
 
-        var lookup = await dishesClient.GetDishAsync(dto.DishId, Request.Headers.Authorization.ToString());
+        var lookup = await dishesClient.GetDishAsync(dto.DishId, Request.Headers.Authorization.ToString(), Request.Headers["X-Correlation-Id"].ToString());
         if (!lookup.ServiceAvailable)
         {
             return Problem(detail: "Dishes service is unavailable", statusCode: StatusCodes.Status503ServiceUnavailable);

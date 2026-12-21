@@ -8,12 +8,13 @@ public record DishLookupResult(bool ServiceAvailable, DishInfo? Dish);
 
 public class DishesClient(HttpClient http)
 {
-    public async Task<DishLookupResult> GetDishAsync(int dishId, string authorization)
+    public async Task<DishLookupResult> GetDishAsync(int dishId, string authorization, string correlationId)
     {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"api/dishes/{dishId}");
             request.Headers.TryAddWithoutValidation("Authorization", authorization);
+            request.Headers.TryAddWithoutValidation("X-Correlation-Id", correlationId);
             var response = await http.SendAsync(request);
 
             if (response.IsSuccessStatusCode)
