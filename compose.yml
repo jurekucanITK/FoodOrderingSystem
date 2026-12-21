@@ -225,10 +225,13 @@ services:
       ORDERS_SERVICE_URL: http://orders-service:8080
       USERS_SERVICE_URL: http://users-service:8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
+      RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
     ports:
       - "5302:8080"
     depends_on:
       delivery-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   cart-service:

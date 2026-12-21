@@ -26,12 +26,13 @@ func NewOrdersClient(baseURL string) *OrdersClient {
 	}
 }
 
-func (c *OrdersClient) GetOrder(ctx context.Context, orderID int, authorization string) (*OrderInfo, bool, error) {
+func (c *OrdersClient) GetOrder(ctx context.Context, orderID int, authorization, correlationID string) (*OrderInfo, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/api/orders/%d", c.baseURL, orderID), nil)
 	if err != nil {
 		return nil, false, err
 	}
 	req.Header.Set("Authorization", authorization)
+	req.Header.Set("X-Correlation-Id", correlationID)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
