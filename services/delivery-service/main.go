@@ -9,6 +9,7 @@ import (
 	"delivery-service/clients"
 	"delivery-service/database"
 	"delivery-service/handlers"
+	"delivery-service/logging"
 	"delivery-service/middleware"
 
 	"github.com/gin-gonic/gin"
@@ -23,6 +24,7 @@ func main() {
 	databaseURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5438/delivery?sslmode=disable")
 	ordersServiceURL := getEnv("ORDERS_SERVICE_URL", "http://localhost:5301")
 	usersServiceURL := getEnv("USERS_SERVICE_URL", "http://localhost:5101")
+	rabbitURL := getEnv("RABBITMQ_URL", "amqp://rabbit:rabbit@localhost:5672")
 	port := getEnv("PORT", "5302")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -33,12 +35,16 @@ func main() {
 	}
 	defer pool.Close()
 
+	logPublisher := logging.NewLogPublisher(rabbitURL)
+	defer logPublisher.Close()
+
 	store := database.NewDeliveryStore(pool)
 	ordersClient := clients.NewOrdersClient(ordersServiceURL)
 	usersClient := clients.NewUsersClient(usersServiceURL)
 	handler := handlers.NewDeliveryHandler(store, ordersClient, usersClient)
 
 	r := gin.Default()
+	r.Use(middleware.Logger(logPublisher))
 	r.GET("/openapi.yaml", func(c *gin.Context) {
 		c.File("openapi.yaml")
 	})
