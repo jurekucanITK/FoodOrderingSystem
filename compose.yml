@@ -208,6 +208,7 @@ services:
       ConnectionStrings__OrdersDb: Host=orders-db;Port=5432;Database=orders;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
       USERS_SERVICE_URL: http://users-service:8080
       DISHES_SERVICE_URL: http://dishes-service:8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
     ports:
       - "5301:8080"
     depends_on:
