@@ -1,6 +1,7 @@
 using System.Text;
 using FoodOrdering.OrdersService.Clients;
 using FoodOrdering.OrdersService.Data;
+using FoodOrdering.OrdersService.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,8 @@ builder.Services.AddHttpClient<DishesClient>(client =>
     client.BaseAddress = new Uri(builder.Configuration["DISHES_SERVICE_URL"]!);
     client.Timeout = TimeSpan.FromSeconds(5);
 });
+
+builder.Services.AddSingleton<LogPublisher>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>
@@ -116,6 +119,21 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<OrdersDbContext>();
     db.Database.Migrate();
 }
+
+app.Use(async (context, next) =>
+{
+    var correlationId = context.Request.Headers["X-Correlation-Id"].FirstOrDefault() ?? Guid.NewGuid().ToString();
+    context.Request.Headers["X-Correlation-Id"] = correlationId;
+    context.Response.Headers["X-Correlation-Id"] = correlationId;
+
+    await next();
+
+    var status = context.Response.StatusCode;
+    var level = status >= 500 ? "Error" : status >= 400 ? "Warn" : "Info";
+    var url = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
+    var logs = context.RequestServices.GetRequiredService<LogPublisher>();
+    _ = logs.PublishAsync(level, url, correlationId, $"{context.Request.Method} {context.Request.Path} responded {status}");
+});
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
