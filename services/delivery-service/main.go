@@ -9,11 +9,17 @@ import (
 	"delivery-service/clients"
 	"delivery-service/database"
 	"delivery-service/handlers"
+	"delivery-service/middleware"
 
 	"github.com/gin-gonic/gin"
 )
 
 func main() {
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < 32 {
+		log.Fatal("JWT_SECRET is not set or is shorter than 32 characters.")
+	}
+
 	databaseURL := getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5438/delivery?sslmode=disable")
 	ordersServiceURL := getEnv("ORDERS_SERVICE_URL", "http://localhost:5301")
 	usersServiceURL := getEnv("USERS_SERVICE_URL", "http://localhost:5101")
@@ -38,6 +44,7 @@ func main() {
 	})
 
 	deliveries := r.Group("/api/deliveries")
+	deliveries.Use(middleware.RequireAuth(jwtSecret))
 	{
 		deliveries.GET("", handler.GetAll)
 		deliveries.GET("/:id", handler.GetByID)

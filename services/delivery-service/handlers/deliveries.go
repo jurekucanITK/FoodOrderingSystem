@@ -9,6 +9,7 @@ import (
 
 	"delivery-service/clients"
 	"delivery-service/database"
+	"delivery-service/middleware"
 	"delivery-service/models"
 
 	"github.com/gin-gonic/gin"
@@ -89,13 +90,7 @@ func (h *DeliveryHandler) Create(c *gin.Context) {
 		return
 	}
 
-	_, exists, err := h.ordersClient.GetOrder(c.Request.Context(), req.OrderID)
-	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"detail": "Orders service is unavailable"})
-		return
-	}
-	if !exists {
-		c.JSON(http.StatusBadRequest, gin.H{"detail": fmt.Sprintf("Order %d does not exist", req.OrderID)})
+	if _, ok := h.requireOrderOwnership(c, req.OrderID, http.StatusBadRequest); !ok {
 		return
 	}
 
@@ -118,17 +113,12 @@ func (h *DeliveryHandler) CreateFromOrder(c *gin.Context) {
 		return
 	}
 
-	order, exists, err := h.ordersClient.GetOrder(c.Request.Context(), orderID)
-	if err != nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"detail": "Orders service is unavailable"})
-		return
-	}
-	if !exists {
-		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Order %d not found", orderID)})
+	order, ok := h.requireOrderOwnership(c, orderID, http.StatusNotFound)
+	if !ok {
 		return
 	}
 
-	user, userExists, err := h.usersClient.GetUser(c.Request.Context(), order.UserID)
+	user, userExists, err := h.usersClient.GetUser(c.Request.Context(), order.UserID, c.GetHeader("Authorization"))
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"detail": "Users service is unavailable"})
 		return
@@ -160,6 +150,20 @@ func (h *DeliveryHandler) UpdateStatus(c *gin.Context) {
 	var req models.UpdateStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"detail": err.Error()})
+		return
+	}
+
+	existing, err := h.store.GetByID(c.Request.Context(), id)
+	if errors.Is(err, database.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery %d not found", id)})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"detail": "Failed to fetch delivery"})
+		return
+	}
+
+	if _, ok := h.requireOrderOwnership(c, existing.OrderID, http.StatusForbidden); !ok {
 		return
 	}
 
@@ -203,6 +207,20 @@ func (h *DeliveryHandler) UpdateEstimate(c *gin.Context) {
 		address = &trimmed
 	}
 
+	existing, err := h.store.GetByID(c.Request.Context(), id)
+	if errors.Is(err, database.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery %d not found", id)})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"detail": "Failed to fetch delivery"})
+		return
+	}
+
+	if _, ok := h.requireOrderOwnership(c, existing.OrderID, http.StatusForbidden); !ok {
+		return
+	}
+
 	d, err := h.store.UpdateEstimate(c.Request.Context(), id, req.EstimatedTime, address)
 	if errors.Is(err, database.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery %d not found", id)})
@@ -222,7 +240,21 @@ func (h *DeliveryHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	err := h.store.Delete(c.Request.Context(), id)
+	existing, err := h.store.GetByID(c.Request.Context(), id)
+	if errors.Is(err, database.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery %d not found", id)})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"detail": "Failed to fetch delivery"})
+		return
+	}
+
+	if _, ok := h.requireOrderOwnership(c, existing.OrderID, http.StatusForbidden); !ok {
+		return
+	}
+
+	err = h.store.Delete(c.Request.Context(), id)
 	if errors.Is(err, database.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery %d not found", id)})
 		return
@@ -241,6 +273,18 @@ func (h *DeliveryHandler) DeleteByOrderID(c *gin.Context) {
 		return
 	}
 
+	if _, err := h.store.GetByOrderID(c.Request.Context(), orderID); errors.Is(err, database.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery for order %d not found", orderID)})
+		return
+	} else if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"detail": "Failed to fetch delivery"})
+		return
+	}
+
+	if _, ok := h.requireOrderOwnership(c, orderID, http.StatusForbidden); !ok {
+		return
+	}
+
 	err := h.store.DeleteByOrderID(c.Request.Context(), orderID)
 	if errors.Is(err, database.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Delivery for order %d not found", orderID)})
@@ -252,6 +296,29 @@ func (h *DeliveryHandler) DeleteByOrderID(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+func (h *DeliveryHandler) requireOrderOwnership(c *gin.Context, orderID int, missingStatus int) (*clients.OrderInfo, bool) {
+	order, exists, err := h.ordersClient.GetOrder(c.Request.Context(), orderID, c.GetHeader("Authorization"))
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"detail": "Orders service is unavailable"})
+		return nil, false
+	}
+	if !exists {
+		if missingStatus == http.StatusForbidden {
+			c.JSON(http.StatusForbidden, gin.H{"detail": "You can only modify your own data"})
+		} else if missingStatus == http.StatusNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"detail": fmt.Sprintf("Order %d not found", orderID)})
+		} else {
+			c.JSON(http.StatusBadRequest, gin.H{"detail": fmt.Sprintf("Order %d does not exist", orderID)})
+		}
+		return nil, false
+	}
+	if order.UserID != c.GetInt(middleware.UserIDKey) {
+		c.JSON(http.StatusForbidden, gin.H{"detail": "You can only modify your own data"})
+		return nil, false
+	}
+	return order, true
 }
 
 func parsePositiveID(c *gin.Context, param string) (int, bool) {

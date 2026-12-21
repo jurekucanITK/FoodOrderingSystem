@@ -221,6 +221,7 @@ services:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@delivery-db:5432/delivery?sslmode=disable
       ORDERS_SERVICE_URL: http://orders-service:8080
       USERS_SERVICE_URL: http://users-service:8080
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
     ports:
       - "5302:8080"
     depends_on:

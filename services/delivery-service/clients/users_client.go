@@ -32,11 +32,12 @@ func NewUsersClient(baseURL string) *UsersClient {
 	}
 }
 
-func (c *UsersClient) GetUser(ctx context.Context, userID int) (*UserInfo, bool, error) {
+func (c *UsersClient) GetUser(ctx context.Context, userID int, authorization string) (*UserInfo, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/api/users/%d", c.baseURL, userID), nil)
 	if err != nil {
 		return nil, false, err
 	}
+	req.Header.Set("Authorization", authorization)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
