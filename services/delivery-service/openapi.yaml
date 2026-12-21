@@ -7,6 +7,8 @@ paths:
   /api/deliveries:
     get:
       summary: List all deliveries
+      security:
+        - Bearer: []
       responses:
         '200':
           description: List of deliveries
@@ -16,8 +18,16 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Delivery'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       summary: Create a delivery with an explicit address and estimated time
+      security:
+        - Bearer: []
       requestBody:
         required: true
         content:
@@ -37,6 +47,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: You can only modify your own data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: Delivery for this order already exists
           content:
@@ -52,6 +74,8 @@ paths:
   /api/deliveries/from-order/{orderId}:
     post:
       summary: Create a delivery automatically from an order and user address
+      security:
+        - Bearer: []
       parameters:
         - name: orderId
           in: path
@@ -68,6 +92,18 @@ paths:
                 $ref: '#/components/schemas/Delivery'
         '400':
           description: Invalid orderId or user does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: You can only modify your own data
           content:
             application/json:
               schema:
@@ -93,6 +129,8 @@ paths:
   /api/deliveries/{id}:
     get:
       summary: Get delivery by ID
+      security:
+        - Bearer: []
       parameters:
         - name: id
           in: path
@@ -109,6 +147,12 @@ paths:
                 $ref: '#/components/schemas/Delivery'
         '400':
           description: Invalid ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
           content:
             application/json:
               schema:
@@ -121,6 +165,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: Delete delivery by ID
+      security:
+        - Bearer: []
       parameters:
         - name: id
           in: path
@@ -137,8 +183,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: You can only modify your own data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Delivery not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Orders service is unavailable
           content:
             application/json:
               schema:
@@ -146,6 +210,8 @@ paths:
   /api/deliveries/order/{orderId}:
     get:
       summary: Get delivery by order ID
+      security:
+        - Bearer: []
       parameters:
         - name: orderId
           in: path
@@ -166,6 +232,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Delivery not found
           content:
@@ -174,6 +246,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
       summary: Delete delivery by order ID
+      security:
+        - Bearer: []
       parameters:
         - name: orderId
           in: path
@@ -190,8 +264,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: You can only modify your own data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Delivery not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Orders service is unavailable
           content:
             application/json:
               schema:
@@ -199,6 +291,8 @@ paths:
   /api/deliveries/{id}/status:
     put:
       summary: Update delivery status
+      security:
+        - Bearer: []
       parameters:
         - name: id
           in: path
@@ -225,8 +319,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: You can only modify your own data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Delivery not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Orders service is unavailable
           content:
             application/json:
               schema:
@@ -234,6 +346,8 @@ paths:
   /api/deliveries/{id}/estimate:
     put:
       summary: Update delivery estimated time and/or address
+      security:
+        - Bearer: []
       parameters:
         - name: id
           in: path
@@ -260,13 +374,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Missing, invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: You can only modify your own data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Delivery not found
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Orders service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     Delivery:
       type: object
