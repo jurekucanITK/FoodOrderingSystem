@@ -118,7 +118,7 @@ func (h *DeliveryHandler) CreateFromOrder(c *gin.Context) {
 		return
 	}
 
-	user, userExists, err := h.usersClient.GetUser(c.Request.Context(), order.UserID, c.GetHeader("Authorization"))
+	user, userExists, err := h.usersClient.GetUser(c.Request.Context(), order.UserID, c.GetHeader("Authorization"), c.GetString(middleware.CorrelationIDKey))
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"detail": "Users service is unavailable"})
 		return
@@ -299,7 +299,7 @@ func (h *DeliveryHandler) DeleteByOrderID(c *gin.Context) {
 }
 
 func (h *DeliveryHandler) requireOrderOwnership(c *gin.Context, orderID int, missingStatus int) (*clients.OrderInfo, bool) {
-	order, exists, err := h.ordersClient.GetOrder(c.Request.Context(), orderID, c.GetHeader("Authorization"))
+	order, exists, err := h.ordersClient.GetOrder(c.Request.Context(), orderID, c.GetHeader("Authorization"), c.GetString(middleware.CorrelationIDKey))
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"detail": "Orders service is unavailable"})
 		return nil, false
