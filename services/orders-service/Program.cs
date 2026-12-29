@@ -1,6 +1,7 @@
 using System.Text;
 using FoodOrdering.OrdersService.Clients;
 using FoodOrdering.OrdersService.Data;
+using FoodOrdering.OrdersService.Heartbeat;
 using FoodOrdering.OrdersService.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -36,6 +37,7 @@ builder.Services.AddHttpClient<DishesClient>(client =>
 });
 
 builder.Services.AddSingleton<LogPublisher>();
+builder.Services.AddHostedService<HeartbeatSender>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(o =>

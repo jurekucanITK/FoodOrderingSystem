@@ -218,6 +218,10 @@ services:
       DISHES_SERVICE_URL: http://dishes-service:8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
       RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
+      HEARTBEAT_URL_MEMBER1: ${HEARTBEAT_URL_MEMBER1:-}
+      HEARTBEAT_URL_MEMBER2: ${HEARTBEAT_URL_MEMBER2:-}
+      HEARTBEAT_URL_MEMBER3: ${HEARTBEAT_URL_MEMBER3:-}
+      HEARTBEAT_URL_MEMBER4: ${HEARTBEAT_URL_MEMBER4:-}
     ports:
       - "5301:8080"
     depends_on:
@@ -234,6 +238,10 @@ services:
       USERS_SERVICE_URL: http://users-service:8080
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set}
       RABBITMQ_URL: amqp://rabbit:${RABBITMQ_PASSWORD:-rabbit}@rabbitmq:5672
+      HEARTBEAT_URL_MEMBER1: ${HEARTBEAT_URL_MEMBER1:-}
+      HEARTBEAT_URL_MEMBER2: ${HEARTBEAT_URL_MEMBER2:-}
+      HEARTBEAT_URL_MEMBER3: ${HEARTBEAT_URL_MEMBER3:-}
+      HEARTBEAT_URL_MEMBER4: ${HEARTBEAT_URL_MEMBER4:-}
     ports:
       - "5302:8080"
     depends_on:
