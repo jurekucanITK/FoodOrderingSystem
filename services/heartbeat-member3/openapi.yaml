@@ -1,0 +1,166 @@
+openapi: 3.0.3
+info:
+  title: Heartbeat Service (Member 3)
+  version: 1.0.0
+  description: Cloud status monitor for tracking microservice heartbeats and response times.
+paths:
+  /api/heartbeats:
+    post:
+      summary: Record a heartbeat from a microservice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateHeartbeatRequest'
+      responses:
+        '201':
+          description: Heartbeat recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HeartbeatResponse'
+        '400':
+          description: Invalid heartbeat payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/services:
+    get:
+      summary: Get current UP/DOWN status of all services
+      responses:
+        '200':
+          description: Current status of all monitored services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceStatusResponse'
+  /api/services/{name}:
+    get:
+      summary: Get latest heartbeat details and status for a service
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Latest service status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceStatusResponse'
+        '404':
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/services/{name}/heartbeats:
+    get:
+      summary: Get recent heartbeat history (up to 100 entries) for a service
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Heartbeat history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/HeartbeatHistoryResponse'
+        '404':
+          description: Service not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    CreateHeartbeatRequest:
+      type: object
+      required:
+        - imeStoritve
+        - status
+        - odzivniCasMs
+      properties:
+        imeStoritve:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: orders-service
+        status:
+          type: string
+          enum: [UP, DOWN]
+          example: UP
+        odzivniCasMs:
+          type: integer
+          minimum: 0
+          example: 42
+    HeartbeatResponse:
+      type: object
+      required:
+        - imeStoritve
+        - status
+        - odzivniCasMs
+        - prejetOb
+      properties:
+        imeStoritve:
+          type: string
+        status:
+          type: string
+          enum: [UP, DOWN]
+        odzivniCasMs:
+          type: integer
+        prejetOb:
+          type: string
+          format: date-time
+    ServiceStatusResponse:
+      type: object
+      required:
+        - imeStoritve
+        - status
+        - odzivniCasMs
+        - zadnjiHeartbeat
+      properties:
+        imeStoritve:
+          type: string
+        status:
+          type: string
+          enum: [UP, DOWN]
+        odzivniCasMs:
+          type: integer
+        zadnjiHeartbeat:
+          type: string
+          format: date-time
+    HeartbeatHistoryResponse:
+      type: object
+      required:
+        - status
+        - odzivniCasMs
+        - prejetOb
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN]
+        odzivniCasMs:
+          type: integer
+        prejetOb:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
