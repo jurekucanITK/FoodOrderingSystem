@@ -9,6 +9,7 @@ import (
 	"delivery-service/clients"
 	"delivery-service/database"
 	"delivery-service/handlers"
+	"delivery-service/heartbeat"
 	"delivery-service/logging"
 	"delivery-service/middleware"
 
@@ -37,6 +38,10 @@ func main() {
 
 	logPublisher := logging.NewLogPublisher(rabbitURL)
 	defer logPublisher.Close()
+
+	hbCtx, stopHB := context.WithCancel(context.Background())
+	defer stopHB()
+	heartbeat.Start(hbCtx, pool)
 
 	store := database.NewDeliveryStore(pool)
 	ordersClient := clients.NewOrdersClient(ordersServiceURL)
